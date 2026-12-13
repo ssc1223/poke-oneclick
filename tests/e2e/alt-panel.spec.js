@@ -45,7 +45,7 @@ async function openPanel(page, { withBootstrapModal = true } = {}) {
     <div class="modal-backdrop fade show" style="position:fixed;inset:0;z-index:1050;background:#000;opacity:.5"></div>
   ` : '';
 
-  await page.setContent(`<!doctype html><html lang="zh-Hant"><body style="margin:0;min-height:100vh;background:#f5f5f5">
+  await page.setContent(`<!doctype html><html lang="zh-Hant"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;min-height:100vh;background:#f5f5f5">
     ${modalHtml}
     <main><h1>模擬電小二點餐頁</h1><p>用來測替代方案面板的觸控選取</p></main>
   </body></html>`);

@@ -21,7 +21,7 @@ test.beforeAll(async () => {
 });
 
 test('toast 顯示時仍可點「記錄中」面板的按鈕（即使畫面很矮、兩者重疊）', async ({ page }) => {
-  await page.setContent('<!doctype html><html lang="zh-Hant"><body style="margin:0"><main>測試頁</main></body></html>');
+  await page.setContent('<!doctype html><html lang="zh-Hant"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0"><main>測試頁</main></body></html>');
   // 視窗很矮，讓右上角面板與底部 toast 在版面上重疊
   await page.setViewportSize({ width: 390, height: 90 });
   await page.addScriptTag({ path: harnessPath });
