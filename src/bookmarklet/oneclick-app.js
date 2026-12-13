@@ -32,7 +32,8 @@ function loadRec(now = Date.now()) {
     const o = JSON.parse(raw);
     const ok = o && Number.isFinite(o.at) && now - o.at >= 0 && now - o.at < REC_TTL
       && Array.isArray(o.list) && o.list.every((r) => r && typeof r.item === 'string' && r.item);
-    if (ok) return { list: o.list };
+    if (ok && o.list.length) return { list: o.list };
+    if (ok) { clearRec(); return null; } // 只開了選單、還沒記到任何餐點：當成沒有記錄，照常顯示選單
   } catch { /* 壞資料：往下清掉 */ }
   clearRec();
   return { lost: true };
