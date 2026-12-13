@@ -5,6 +5,7 @@ const CSS = `
 *{box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
 .wrap{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.45);padding:8px}
 .wrap.bar{inset:8px 8px auto auto;background:none;padding:0;max-width:calc(100% - 16px)}
+.wrap.toast{inset:auto 8px 8px auto;pointer-events:none}
 .bar .card{max-width:340px;padding:10px 12px;font-size:14px;border-radius:12px}
 .bar .btns{margin-top:6px}
 .bar button{min-height:38px;font-size:14px;padding:6px 10px}
@@ -48,12 +49,12 @@ export function h(tag, props, ...kids) {
 }
 
 /** 建立一個掛在頁面上的面板，回傳 { root, close } */
-export function mount(content, { bar = false } = {}) {
+export function mount(content, { bar = false, toast = false } = {}) {
   const host = h('div', { 'data-poke-oneclick': '1' });
   // 避免電小二／Bootstrap modal 的事件委派或 focus trap 搶走面板內的觸控
   host.style.cssText = 'position:relative;z-index:2147483647;isolation:isolate';
   const shadow = host.attachShadow({ mode: 'open' });
-  const wrap = h('div', { class: bar ? 'wrap bar' : 'wrap' }, h('div', { class: 'card' }, content));
+  const wrap = h('div', { class: toast ? 'wrap bar toast' : bar ? 'wrap bar' : 'wrap' }, h('div', { class: 'card' }, content));
   // bubble 階段攔截：按鈕已先收到事件；阻止再冒泡到電小二／Bootstrap
   for (const ev of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'click', 'mousedown', 'mouseup']) {
     wrap.addEventListener(ev, (e) => e.stopPropagation());
@@ -76,7 +77,7 @@ export function ask({ title, body = [], buttons }) {
 }
 
 export function toast(msg, ms = 3000) {
-  const m = mount(h('div', { style: 'white-space:pre-wrap' }, msg), { bar: true });
+  const m = mount(h('div', { style: 'white-space:pre-wrap' }, msg), { bar: true, toast: true });
   setTimeout(m.close, ms);
   return m;
 }
