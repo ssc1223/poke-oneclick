@@ -50,7 +50,7 @@ export function installHtml(bm) {
     <li><b>Android Brave／Chrome</b>：${ic.dots} → ${ic.star} 加入書籤 → ${ic.dots}「書籤」→ 長按該書籤 →「編輯」。</li>
     <li><b>iPhone Safari</b>：分享 ${ic.share} →「加入書籤」→ ${ic.book} →「編輯」→ 點該書籤。</li>
   </ul>
-  ${phone(url('編輯書籤'), `<div class="ph-form"><label>名稱</label><div class="ph-input">poke</div><label>網址</label><div class="ph-input">${hl('javascript:(function(){…}')}</div></div>`)}
+  ${phone(url('編輯書籤'), `<div class="ph-form"><label>名稱</label><div class="ph-input">poke</div><label>網址</label><div class="ph-input">${hl('javascript:(()=>{…})()')}</div></div>`)}
 </section>
 
 <section class="card" id="use">

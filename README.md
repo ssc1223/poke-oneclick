@@ -14,9 +14,12 @@
 
 ```bash
 npm install
+npx playwright install chromium webkit   # 首次執行 E2E 前安裝瀏覽器
 npm run dev        # http://localhost:5173/poke-oneclick/
                    # 本地模擬點餐頁：http://localhost:5173/poke-oneclick/mock/index.html
-npm test           # Vitest：編碼解碼、比對邏輯、jsdom 模擬頁上的合併書籤
+npm test           # 全部測試：先跑 Vitest，再跑 Playwright E2E（等同 test:unit + test:e2e）
+npm run test:unit  # 只跑 Vitest：編碼解碼、比對邏輯、jsdom 模擬頁上的合併書籤
+npm run test:e2e   # 只跑 Playwright：Pixel 7、iPhone 13（Chromium）與 iPhone 13 WebKit
 npm run build      # 產生書籤 → vite build → 產生 sw.js（輸出到 dist/）
 ```
 
