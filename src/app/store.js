@@ -1,5 +1,6 @@
 // PWA 的本機資料（localStorage）
 import { normalizeSet, newId, FORMAT_VERSION } from '../shared/codec.js';
+import { isCashierHost } from '../shared/host.js';
 
 export const STORE_KEY = 'pokeOneClick.app.v1';
 
@@ -43,7 +44,7 @@ export function importSets(state, sets) {
 export function isValidOrderUrl(u) {
   try {
     const url = new URL(u);
-    return url.protocol === 'https:' && /(^|\.)cashier\.tw$/.test(url.hostname);
+    return url.protocol === 'https:' && isCashierHost(url.hostname);
   } catch {
     return false;
   }

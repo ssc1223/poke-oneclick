@@ -8,6 +8,7 @@ import { chooseSet, confirmIssues, showReport } from './restore-ui.js';
 import { decideAction, readCocToken, stripCoc, defaultSetName, buildImportUrl, buildPickUrl } from './oneclick-core.js';
 import { h, mount, toast, copyText } from './ui.js';
 import { tryDecode, summarizeItems } from '../shared/codec.js';
+import { isCashierHost } from '../shared/host.js';
 
 /* global __PWA_URL__ */
 const DEFAULT_PWA_URL = typeof __PWA_URL__ !== 'undefined' ? __PWA_URL__ : '';
@@ -138,7 +139,7 @@ function showMenu(opts) {
 export async function runOneClick(opts = {}) {
   const o = { pwaUrl: DEFAULT_PWA_URL, open: (u) => window.open(u, '_blank'), go: (u) => { location.href = u; }, ...opts };
   if (window.__pokeRunning) { toast('一鍵點餐執行中，請稍候…'); return { action: 'busy' }; }
-  if (!o.skipHostCheck && !/cashier\.tw$/.test(location.hostname) && !window.confirm('這個頁面看起來不是電小二點餐頁，仍要執行嗎？')) return { action: 'abort' };
+  if (!o.skipHostCheck && !isCashierHost(location.hostname) && !window.confirm('這個頁面看起來不是電小二點餐頁，仍要執行嗎？')) return { action: 'abort' };
   window.__pokeRunning = true;
   try {
     const action = decideAction({ hash: location.hash, recorded: recorded() });
