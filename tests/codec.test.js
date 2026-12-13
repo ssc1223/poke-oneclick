@@ -35,6 +35,13 @@ describe('base64url', () => {
   });
 });
 
+describe('壞掉的 % 編碼', () => {
+  it('decodeInput 丟出繁中的 CodecError，而不是 URIError', () => {
+    expect(() => decodeInput('#import=abc%E0%A4%A')).toThrow(CodecError);
+    expect(() => decodeInput('#import=abc%E0%A4%A')).toThrow(/連結格式不正確/);
+  });
+});
+
 describe('encodeSets / decodeInput', () => {
   it('多組、多份餐點來回一致，含版本欄位', () => {
     const token = encodeSets(sets);

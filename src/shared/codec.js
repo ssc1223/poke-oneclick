@@ -132,7 +132,13 @@ export function encodeSets(sets) {
 export function extractToken(text) {
   const s = String(text ?? '').trim();
   const m = s.match(/(?:^|[#&?])(?:coc|import)=([A-Za-z0-9_\-=%]+)/);
-  if (m) return decodeURIComponent(m[1]);
+  if (m) {
+    try {
+      return decodeURIComponent(m[1]);
+    } catch {
+      throw new CodecError('連結格式不正確（含有無法解析的 % 字元），請重新複製完整連結');
+    }
+  }
   return s;
 }
 
