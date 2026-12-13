@@ -13,12 +13,38 @@ import { isCashierHost } from '../shared/host.js';
 /* global __PWA_URL__ */
 const DEFAULT_PWA_URL = typeof __PWA_URL__ !== 'undefined' ? __PWA_URL__ : '';
 
+// 記錄中的清單同步存在 sessionStorage：重新整理或同網域整頁跳轉後，再按書籤可接著記錄（同分頁、關掉分頁就清掉）
+const REC_KEY = 'pokeOneClick.rec.v1';
+export const REC_TTL = 3 * 60 * 60 * 1000; // 3 小時：比照訂單網址 ORDER_TTL
+
+const saveRec = (list) => {
+  try { sessionStorage.setItem(REC_KEY, JSON.stringify({ at: Date.now(), list })); } catch { /* sessionStorage 不可用就只用記憶體 */ }
+};
+const clearRec = () => {
+  try { sessionStorage.removeItem(REC_KEY); } catch { /* 忽略 */ }
+};
+/** 讀回先前的記錄：{ list }＝可恢復；{ lost: true }＝有存但過期或壞掉（已清掉）；null＝本來就沒有 */
+function loadRec(now = Date.now()) {
+  let raw;
+  try { raw = sessionStorage.getItem(REC_KEY); } catch { return null; }
+  if (raw == null) return null;
+  try {
+    const o = JSON.parse(raw);
+    const ok = o && Number.isFinite(o.at) && now - o.at >= 0 && now - o.at < REC_TTL
+      && Array.isArray(o.list) && o.list.every((r) => r && typeof r.item === 'string' && r.item);
+    if (ok) return { list: o.list };
+  } catch { /* 壞資料：往下清掉 */ }
+  clearRec();
+  return { lost: true };
+}
+
 const recorded = () => (window.__pokeRec && window.__pokeRec.list ? window.__pokeRec.list.length : 0);
 
 function stopRecording() {
   const s = window.__pokeRec;
   if (s) { s.stop(); if (s.bar) s.bar.close(); }
   window.__pokeRec = null;
+  clearRec();
 }
 
 /** 把 #coc= 從網址拿掉，避免重新整理後重複點 */
@@ -89,16 +115,18 @@ function showRecordingBar(opts) {
   ], { bar: true });
 }
 
-function ensureRecording(opts) {
+function ensureRecording(opts, prev = []) {
   if (window.__pokeRec) return;
   const session = { list: [], bar: null, onAdd: null, onReject: null, stop: () => {} };
-  const rec = startRecording((r, list) => session.onAdd && session.onAdd(r, list), {
+  const rec = startRecording((r, list) => { saveRec(list); if (session.onAdd) session.onAdd(r, list); }, {
     ...(opts.recOpts || {}),
     onReject: (r) => session.onReject && session.onReject(r),
   });
+  rec.list.push(...prev);
   session.list = rec.list;
   session.stop = rec.stop;
   window.__pokeRec = session;
+  saveRec(rec.list);
   showRecordingBar(opts);
 }
 
@@ -149,6 +177,15 @@ export async function runOneClick(opts = {}) {
       return await restore(tryDecode(token), o);
     }
     if (action === 'save') return saveAndImport(o);
+    if (action === 'menu' && !window.__pokeRec) {
+      const prev = loadRec();
+      if (prev && prev.list) {
+        ensureRecording(o, prev.list);
+        toast(`已恢復先前的記錄（${prev.list.length} 份），請繼續點餐。`, 5000);
+        return { action: 'resume', count: prev.list.length };
+      }
+      if (prev) toast('先前的記錄已遺失（已過期或資料損壞），已重新開始記錄。', 6000);
+    }
     const pick = await showMenu(o);
     if (pick && pick.data) return await restore(pick.data, o);
     return { action: 'menu', pick };
