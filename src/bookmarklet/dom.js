@@ -178,21 +178,30 @@ export function snapshotGroups() {
   }));
 }
 
-// 店家「公告」視窗的關閉鈕：只認按鈕文字「我知道了」，不看公告內容（每家、每次都不一樣）
+// 店家「公告」視窗的關閉鈕：認按鈕文字「我知道了」或真實電小二的 data-testid="bulletin"，
+// 不看公告內容（每家、每次都不一樣）。
+// 真實電小二（2026-12 前端原始碼）：
+//  - /online/menu/order/:id：<div class="modal fade show" data-bs-backdrop="static" style="display:block;z-index:1070">
+//    … <button type="button" data-testid="bulletin" class="btn">我知道了</button>；按下後 React 直接卸載，沒有淡出
+//  - /online/order/:id/menu：同樣的按鈕，但外層是 <div class="modal" id="errorMessageModal">，沒有 .show
+//  - 公告內容是另一支 API 非同步取回，會比菜單晚出現
 const ACK_RE = /^\s*我知道了\s*$/;
+const BULLETIN_SEL = '[data-testid=bulletin]';
 const CLICKABLE_SEL = 'button, a, [role=button], .btn, input[type=button], input[type=submit]';
 const DIALOG_SEL = '.modal, [role=dialog], [aria-modal=true]';
 const labelOf = (el) => (el.tagName === 'INPUT' ? el.value : el.textContent) || '';
-// Bootstrap 關閉時會先拿掉 .show 再淡出；淡出中的視窗當成已經在關，不要再點
-const inClosingModal = (el) => { const m = el.closest('.modal'); return !!(m && !m.classList.contains('show')); };
+// Bootstrap 關閉時會先拿掉 .show 再淡出（.modal.fade 沒有 .show）；淡出中的視窗當成已經在關，不要再點。
+// 沒有 .fade 的 .modal 是 React 直接用 style 顯示的（電小二 errorMessageModal），不算在關。
+const isClosingModal = (m) => !!(m && m.classList.contains('modal') && m.classList.contains('fade') && !m.classList.contains('show'));
+const inClosingModal = (el) => isClosingModal(el.closest('.modal'));
 
 /**
  * 目前看得見的「我知道了」。可能是 <button>、<a>、div[role=button] 或 .btn；
  * 巢狀時（div.btn > button）取最內層那個。
  */
 export const ackButton = () => {
-  const list = [].slice.call(document.querySelectorAll(CLICKABLE_SEL))
-    .filter((b) => ACK_RE.test(labelOf(b)) && shown(b) && !inClosingModal(b));
+  const list = [].slice.call(document.querySelectorAll(`${BULLETIN_SEL}, ${CLICKABLE_SEL}`))
+    .filter((b) => (b.matches(BULLETIN_SEL) || ACK_RE.test(labelOf(b))) && shown(b) && !inClosingModal(b));
   return list.find((b) => !list.some((o) => o !== b && b.contains(o))) || null;
 };
 
@@ -202,9 +211,8 @@ export const dialogOf = (el) => (el && el.closest(DIALOG_SEL)) || el;
 /** 元素已移除或隱藏（淡出動畫結束） */
 export const hiddenOrRemoved = (el) => !el || !el.isConnected || !shown(el);
 
-/** 元素是否已經在關閉（移除、隱藏，或已拿掉 .show、正在淡出的 .modal） */
-export const goneFromScreen = (el) => hiddenOrRemoved(el)
-  || (el.classList && el.classList.contains('modal') && !el.classList.contains('show'));
+/** 元素是否已經在關閉（移除、隱藏，或已拿掉 .show、正在淡出的 .modal.fade） */
+export const goneFromScreen = (el) => hiddenOrRemoved(el) || isClosingModal(el);
 
 /**
  * 模擬一次完整的手指點擊：pointer/mouse down → up → click。
