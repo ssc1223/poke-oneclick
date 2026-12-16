@@ -3,6 +3,7 @@
 import {
   norm, rows, rowState, tap, visible, findCard, snapshotMenu, snapshotGroups,
   ackButton, cta, qsModal, numOf, setTextareaValue, modalShowsItem, anyModalOpen, closeModal,
+  cards, dialogOf, goneFromScreen, hiddenOrRemoved, press,
 } from './dom.js';
 import { compareItems, compareOptions, resolveItems, resolveOptions } from '../shared/compare.js';
 
@@ -47,6 +48,42 @@ async function applyGroup(groupEl, want, sleep) {
   }
 }
 
+// 公告相關的等待上限（毫秒，會乘上 scale）
+const MENU_WAIT_MS = 8000; // 等菜單卡片或公告出現
+const ACK_GONE_MS = 2500; // 按「我知道了」後等公告消失
+const BACKDROP_GONE_MS = 2000; // 等遮罩淡出
+const SETTLE_MS = 300; // 消失後再等一下，讓頁面恢復可點
+const ACK_TRIES = 3; // 公告可能一個接一個跳出
+const ANN_BLOCKED = '店家公告關不掉，請先手動按「我知道了」再試';
+
+/**
+ * 關掉店家「公告」視窗（按「我知道了」），並等它真的從畫面消失、遮罩淡出後才回傳。
+ * 沒有公告就直接回傳，不會多等。
+ * 回傳 { dismissed: 按掉幾個, blocked: 是否還有關不掉的公告 }
+ */
+export async function dismissAnnouncements({ sleep, until }) {
+  let dismissed = 0;
+  for (let i = 0; i < ACK_TRIES; i++) {
+    const b = ackButton();
+    if (!b) break;
+    const box = dialogOf(b);
+    press(b);
+    let gone = await until(() => goneFromScreen(b) || goneFromScreen(box), ACK_GONE_MS);
+    if (!gone) {
+      // 按鈕沒反應：退而求其次，用視窗的關閉鈕或遮罩關掉
+      const x = box.querySelector && box.querySelector('.btn-close, [aria-label=Close], [aria-label="關閉"]');
+      if (x) press(x); else closeModal();
+      gone = await until(() => goneFromScreen(b) || goneFromScreen(box), ACK_GONE_MS);
+    }
+    if (!gone) break;
+    dismissed++;
+    // 等淡出動畫：視窗移除／隱藏、遮罩消失，底下的菜單才點得到
+    await until(() => hiddenOrRemoved(box) && !document.querySelector('.modal-backdrop'), BACKDROP_GONE_MS);
+    await sleep(SETTLE_MS);
+  }
+  return { dismissed, blocked: !!ackButton() };
+}
+
 /**
  * 關掉執行前就開著（或卡住）的選項視窗。
  * 真實電小二：開著 .modal.show 時點不到後面的菜單卡片；若殘留視窗，
@@ -55,6 +92,11 @@ async function applyGroup(groupEl, want, sleep) {
 export async function ensureModalsClosed({ sleep, until }, tries = 3) {
   for (let i = 0; i < tries; i++) {
     if (!anyModalOpen()) return true;
+    // 開著的可能是公告（沒有 × 鈕、點遮罩也不會關），先用「我知道了」關
+    if (ackButton()) {
+      if ((await dismissAnnouncements({ sleep, until })).blocked) return false;
+      continue;
+    }
     closeModal();
     await sleep(200);
     const gone = await until(() => !anyModalOpen(), 2500);
@@ -70,9 +112,16 @@ export async function ensureModalsClosed({ sleep, until }, tries = 3) {
  * 回傳 { ok, bad, cancelled }
  */
 export async function runRestore(set, { confirm, scale = 1, onProgress } = {}) {
-  const { sleep, until } = makeTiming(scale);
+  const timing = makeTiming(scale);
+  const { sleep, until } = timing;
   const ok = [];
   const bad = [];
+
+  // 頁面剛載入時菜單或公告可能還沒出現：先等其中一個，再把公告關掉
+  if (!cards().length) await until(() => cards().length || ackButton(), MENU_WAIT_MS);
+  if ((await dismissAnnouncements(timing)).blocked) {
+    return { ok, bad: [ANN_BLOCKED], cancelled: false };
+  }
 
   const menu = snapshotMenu();
   if (!menu.length) {
@@ -91,8 +140,12 @@ export async function runRestore(set, { confirm, scale = 1, onProgress } = {}) {
   for (let i = 0; i < items.length; i++) {
     let it = items[i];
     onProgress && onProgress(i, items.length, it);
-    const ack = ackButton();
-    if (ack) { tap(ack); await sleep(400); }
+    // 公告可能晚一點才跳出來（例如比對菜單、等使用者確認的時候）
+    const ann = await dismissAnnouncements(timing);
+    if (ann.blocked) {
+      bad.push(`${it.item}（${ANN_BLOCKED}）`);
+      break;
+    }
 
     // 每一份開始前先清掉殘留視窗（含使用者手動先開的）
     const cleared = await ensureModalsClosed({ sleep, until });
@@ -106,11 +159,17 @@ export async function runRestore(set, { confirm, scale = 1, onProgress } = {}) {
     tap(card);
     // 等到 CTA；若品名可讀且明確是別的品項則繼續等（殘留視窗）。
     // 比對不到／逾時但 CTA 已在 → 保底照舊版繼續，不要卡死。
-    let opened = await until(() => {
+    const waitOpened = () => until(() => {
       if (!visible(cta())) return null;
       if (modalShowsItem(it.item) === false) return null;
       return cta();
     }, 3000);
+    let opened = await waitOpened();
+    // 點卡片時公告剛好跳出來擋住：關掉公告再點一次
+    if (!opened && ackButton() && !(await dismissAnnouncements(timing)).blocked) {
+      tap(card);
+      opened = await waitOpened();
+    }
     if (!opened && visible(cta())) opened = cta();
     if (!opened) { bad.push(`${it.item}（選項視窗沒開）`); continue; }
     await sleep(500);
@@ -149,7 +208,12 @@ export async function runRestore(set, { confirm, scale = 1, onProgress } = {}) {
     await sleep(200);
     tap(cta());
     // 以「.modal.show 消失」為準，避免殘留視窗／其他 CTA 造成「已加入卻判失敗」
-    const closed = await until(() => !anyModalOpen(), 5000);
+    let closed = await until(() => !anyModalOpen() || !!ackButton(), 5000);
+    // 公告在這時才跳出來：先關掉公告，再確認選項視窗有沒有關
+    if (ackButton()) {
+      await dismissAnnouncements(timing);
+      closed = await until(() => !anyModalOpen(), 5000);
+    }
     if (!closed) {
       bad.push(`${it.item}（無法加入，可能有必選項沒選到${miss.length ? '：' + miss.join('、') : ''}）`);
       await ensureModalsClosed({ sleep, until });

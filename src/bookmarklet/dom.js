@@ -178,7 +178,49 @@ export function snapshotGroups() {
   }));
 }
 
-export const ackButton = () => [].slice.call(document.querySelectorAll('button')).find((b) => /我知道了/.test(b.textContent) && b.offsetParent);
+// 店家「公告」視窗的關閉鈕：只認按鈕文字「我知道了」，不看公告內容（每家、每次都不一樣）
+const ACK_RE = /^\s*我知道了\s*$/;
+const CLICKABLE_SEL = 'button, a, [role=button], .btn, input[type=button], input[type=submit]';
+const DIALOG_SEL = '.modal, [role=dialog], [aria-modal=true]';
+const labelOf = (el) => (el.tagName === 'INPUT' ? el.value : el.textContent) || '';
+// Bootstrap 關閉時會先拿掉 .show 再淡出；淡出中的視窗當成已經在關，不要再點
+const inClosingModal = (el) => { const m = el.closest('.modal'); return !!(m && !m.classList.contains('show')); };
+
+/**
+ * 目前看得見的「我知道了」。可能是 <button>、<a>、div[role=button] 或 .btn；
+ * 巢狀時（div.btn > button）取最內層那個。
+ */
+export const ackButton = () => {
+  const list = [].slice.call(document.querySelectorAll(CLICKABLE_SEL))
+    .filter((b) => ACK_RE.test(labelOf(b)) && shown(b) && !inClosingModal(b));
+  return list.find((b) => !list.some((o) => o !== b && b.contains(o))) || null;
+};
+
+/** 公告按鈕所在的視窗容器（找不到就是按鈕本身） */
+export const dialogOf = (el) => (el && el.closest(DIALOG_SEL)) || el;
+
+/** 元素已移除或隱藏（淡出動畫結束） */
+export const hiddenOrRemoved = (el) => !el || !el.isConnected || !shown(el);
+
+/** 元素是否已經在關閉（移除、隱藏，或已拿掉 .show、正在淡出的 .modal） */
+export const goneFromScreen = (el) => hiddenOrRemoved(el)
+  || (el.classList && el.classList.contains('modal') && !el.classList.contains('show'));
+
+/**
+ * 模擬一次完整的手指點擊：pointer/mouse down → up → click。
+ * 有些網站的關閉鈕只綁 pointerup／mousedown，單純 el.click() 不會觸發。
+ */
+export const press = (el) => {
+  if (!el) return;
+  const o = { bubbles: true, cancelable: true };
+  const fire = (Ctor, type) => { if (typeof Ctor === 'function') el.dispatchEvent(new Ctor(type, o)); };
+  const P = typeof PointerEvent === 'function' ? PointerEvent : null;
+  fire(P, 'pointerdown');
+  fire(MouseEvent, 'mousedown');
+  fire(P, 'pointerup');
+  fire(MouseEvent, 'mouseup');
+  tap(el);
+};
 /** 目前視窗中看得見的「加入購物車」；頁面上可能同時有多個隱藏的 CTA */
 export const cta = () => {
   const m = activeModal();
