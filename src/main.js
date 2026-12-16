@@ -94,10 +94,16 @@ async function share(sets, title) {
  * 點餐：點一下餐點卡片就回到「這次」的點餐頁（網址帶 #coc=），按書籤就會自動還原。
  * 這次的點餐網址由書籤帶過來（#order=）；電小二每次掃 QR code 網址都不同，所以不使用舊網址。
  */
-function quickOrder(set) {
+async function quickOrder(set) {
   const orderUrl = getCurrentOrderUrl();
   if (!orderUrl) { goOrder(set); return; }
-  location.href = buildOrderUrl(orderUrl, encodeSets([set]));
+  // 書籤無法在頁面載入時自動執行：回到點餐頁後一定要再按一次書籤，先講清楚
+  const go = await dialog(`
+    <h2>回到點餐頁後，請再按一次書籤</h2>
+    <p>接著會回到點餐頁。頁面載入後，在網址列輸入書籤名稱（例如 poke），點書籤「一鍵點餐」，才會開始把「${esc(set.name)}」自動加入購物車。</p>
+    <p class="note">點餐頁跳出店家「公告」不用先關，書籤會自動按「我知道了」。</p>`,
+  [{ label: '取消', value: false }, { label: '前往點餐頁', cls: 'pri', value: true }]);
+  if (go) location.href = buildOrderUrl(orderUrl, encodeSets([set]));
 }
 
 /** 沒有這次的點餐網址：說明怎麼開，並把資料複製到剪貼簿當備用 */

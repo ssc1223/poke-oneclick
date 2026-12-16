@@ -2,7 +2,7 @@
 //  1. 網址有 #coc= → 自動還原點餐（保留變動提示）
 //  2. 已記錄到加入購物車的品項 → 存成餐點，直接開 App 的 #import= 自動匯入
 //  3. 購物車是空的 → 顯示簡單選單（從 App 選餐點），並在背景開始記錄
-import { runRestore } from './restore-core.js';
+import { runRestore, dismissAnnouncements, makeTiming } from './restore-core.js';
 import { startRecording, saveLocalSet, loadLocalSets } from './save-core.js';
 import { chooseSet, confirmIssues, showReport } from './restore-ui.js';
 import { decideAction, readCocToken, stripCoc, defaultSetName, buildImportUrl, buildPickUrl } from './oneclick-core.js';
@@ -131,6 +131,14 @@ function ensureRecording(opts, prev = []) {
   showRecordingBar(opts);
 }
 
+/**
+ * 選單／記錄模式：順手在背景關掉店家公告（按「我知道了」），讓使用者可以直接點餐。
+ * 不等它完成；關不掉也不影響選單與記錄。
+ */
+function dismissAnnouncementInBackground(opts) {
+  dismissAnnouncements(makeTiming(opts.scale)).catch(() => { /* 關不掉就算了，使用者可自己按 */ });
+}
+
 /** 購物車為空時的簡單選單 */
 function showMenu(opts) {
   ensureRecording(opts);
@@ -178,6 +186,7 @@ export async function runOneClick(opts = {}) {
       return await restore(tryDecode(token), o);
     }
     if (action === 'save') return saveAndImport(o);
+    if (action === 'menu') dismissAnnouncementInBackground(o);
     if (action === 'menu' && !window.__pokeRec) {
       const prev = loadRec();
       if (prev && prev.list) {
